@@ -1,458 +1,802 @@
+"""
+Northbridge Financial — AI Opportunity Pipeline
+A Streamlit port of the case-study web app.
+
+Run with:
+    pip install streamlit pandas
+    streamlit run app.py
+
+Single-file, no external assets. Mirrors the seven views of the site:
+Engagement · Stakeholders · Pipeline · Scoring · Deep Dive · Patterns · Roadmap
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+from typing import Literal
+
+import pandas as pd
 import streamlit as st
 
+# ---------------------------------------------------------------------------
+# Page config + palette (RBC-nod: deep navy + muted gold)
+# ---------------------------------------------------------------------------
+
 st.set_page_config(
-    page_title="Opportunity Pipeline — AI Business Enablement Case Study",
+    page_title="Northbridge — AI Opportunity Pipeline",
     page_icon="◆",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
-# ----------------------------------------------------------------------------
-# STYLE — consulting-deck aesthetic: light, navy/slate, restrained gold accent
-# ----------------------------------------------------------------------------
-NAVY = "#1F3864"
-SLATE = "#44546A"
-LIGHT = "#F5F6F8"
-ACCENT = "#B08A2E"
-BORDER = "#E3E6EA"
-GREEN = "#3F7A50"
-AMBER = "#B07A2E"
-RED = "#A5473A"
+NAVY = "#00205B"
+GOLD = "#C8A63A"
+INK = "#1F2937"
+MUTED = "#5B6472"
+RULE = "#D6D3CE"
+PAPER = "#FAF8F3"
+READY = "#3E8E5A"
+DISCOVERY = "#C79A2E"
+BLOCKED = "#C0533F"
 
-st.markdown(f"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+st.markdown(
+    f"""
+    <style>
+      .stApp {{ background: {PAPER}; }}
+      h1, h2, h3, h4 {{ color: {NAVY}; font-family: Georgia, 'Times New Roman', serif; font-weight: 500; }}
+      p, li, div, span {{ color: {INK}; }}
+      .eyebrow {{
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase;
+        color: {MUTED}; margin-bottom: 0.25rem;
+      }}
+      .lede {{ font-size: 1.05rem; color: {INK}; line-height: 1.55; max-width: 46rem; }}
+      .card {{
+        border: 1px solid {RULE}; background: white; border-radius: 6px;
+        padding: 1.25rem 1.25rem; margin-bottom: 0.75rem;
+      }}
+      .card-gold {{ border-top: 2px solid {GOLD}; }}
+      .stat-value {{ font-family: Georgia, serif; font-size: 2.4rem; color: {NAVY}; line-height: 1; }}
+      .stat-sub   {{ color: {MUTED}; font-size: 0.85rem; margin-top: 0.4rem; }}
+      .quote {{
+        border-left: 3px solid {NAVY}; padding-left: 1rem;
+        font-family: Georgia, serif; font-size: 1.05rem; color: {NAVY};
+        line-height: 1.4; margin: 0.5rem 0;
+      }}
+      .pill {{
+        display: inline-block; padding: 2px 10px; border-radius: 999px;
+        font-size: 0.72rem; font-family: ui-monospace, monospace;
+        text-transform: uppercase; letter-spacing: 0.08em;
+        border: 1px solid {RULE};
+      }}
+      .rule-line {{ border-top: 1px solid {RULE}; padding-top: 1rem; margin-top: 1rem; }}
+      .num {{ font-family: Georgia, serif; color: {NAVY}; }}
+      .footer-note {{ color: {MUTED}; font-size: 0.85rem; font-style: italic; }}
+      section[data-testid="stSidebar"] {{ background: white; border-right: 1px solid {RULE}; }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-html, body, [class*="css"] {{
-    font-family: 'Inter', sans-serif;
-}}
-.block-container {{
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 980px;
-}}
-#MainMenu, footer, header {{visibility: hidden;}}
 
-h1, h2, h3 {{
-    font-family: 'Source Serif 4', serif;
-    color: {NAVY};
-}}
-.eyebrow {{
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: {ACCENT};
-    margin-bottom: 0.3rem;
-}}
-.subhead {{
-    color: {SLATE};
-    font-size: 0.95rem;
-    font-style: italic;
-}}
-.hr {{
-    border: none;
-    border-top: 1px solid {BORDER};
-    margin: 1.4rem 0;
-}}
-.card {{
-    background: {LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-    padding: 1.1rem 1.3rem;
-    margin-bottom: 0.9rem;
-}}
-.metric-card {{
-    background: {LIGHT};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-    padding: 1.1rem 0.5rem;
-    text-align: center;
-}}
-.metric-value {{
-    font-family: 'Source Serif 4', serif;
-    font-size: 2.0rem;
-    font-weight: 700;
-    color: {NAVY};
-}}
-.metric-caption {{
-    color: {SLATE};
-    font-size: 0.8rem;
-    margin-top: 0.2rem;
-}}
-.quote-block {{
-    border-left: 3px solid {ACCENT};
-    padding: 0.5rem 0 0.5rem 1rem;
-    font-style: italic;
-    color: {SLATE};
-    margin: 0.8rem 0;
-}}
-.section-label {{
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: {NAVY};
-    margin-top: 1.4rem;
-    margin-bottom: 0.4rem;
-}}
-.pill {{
-    display: inline-block;
-    padding: 0.15rem 0.6rem;
-    border-radius: 999px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: white;
-}}
-.pill-low {{ background: {GREEN}; }}
-.pill-med {{ background: {AMBER}; }}
-.pill-high {{ background: {RED}; }}
-.small-muted {{
-    color: #8a8f98;
-    font-size: 0.78rem;
-    font-style: italic;
-}}
-div.stButton > button {{
-    width: 100%;
-    border-radius: 4px;
-    border: 1px solid {BORDER};
-    background: white;
-    color: {SLATE};
-    font-weight: 600;
-    font-size: 0.85rem;
-    padding: 0.5rem 0.3rem;
-}}
-div.stButton > button:hover {{
-    border-color: {NAVY};
-    color: {NAVY};
-}}
-.nav-active button {{
-    background: {NAVY} !important;
-    color: white !important;
-    border-color: {NAVY} !important;
-}}
-</style>
-""", unsafe_allow_html=True)
+def header(eyebrow: str, title: str, lede: str) -> None:
+    st.markdown(f'<div class="eyebrow">{eyebrow}</div>', unsafe_allow_html=True)
+    st.markdown(f"# {title}")
+    st.markdown(f'<p class="lede">{lede}</p>', unsafe_allow_html=True)
+    st.markdown("---")
 
-# ----------------------------------------------------------------------------
-# DATA
-# ----------------------------------------------------------------------------
-STAKEHOLDERS = [
-    dict(name="Dana", role="VP, Personal Banking Lending Ops",
-         priority="Reduce loan processing turnaround time without adding headcount.",
-         quote="I don't need a model that decides anything. I need the right document in front of the right person faster.",
-         worry="Worried about AI making credit-adjacent decisions without a human check."),
-    dict(name="Marc", role="VP, Commercial Credit Risk",
-         priority="Faster, more consistent credit memo review across deal sizes.",
-         quote="Two analysts reading the same file shouldn't produce two different summaries.",
-         worry="Skeptical about model consistency across deal complexity."),
-    dict(name="Priya", role="VP, Contact Centre (Retail)",
-         priority="Reduce average handle time without hurting customer experience.",
-         quote="If it saves five minutes but makes the call feel like a form, I don't want it.",
-         worry="Worried about losing the human feel in sensitive calls like disputes or denials."),
+
+def stat_card(label: str, value: str, sub: str) -> str:
+    return (
+        f'<div class="card card-gold">'
+        f'<div class="eyebrow">{label}</div>'
+        f'<div class="stat-value">{value}</div>'
+        f'<div class="stat-sub">{sub}</div>'
+        f"</div>"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Data model (mirrors src/lib/opportunities.ts)
+# ---------------------------------------------------------------------------
+
+Readiness = Literal["Ready", "Needs discovery", "Blocked"]
+RiskTier = Literal["Low", "Medium", "Medium-High", "High"]
+
+
+@dataclass
+class Opportunity:
+    id: str
+    title: str
+    owner: str
+    problem: str
+    value_hypothesis: str
+    value_number: str
+    feasibility: str
+    feasibility_rating: str
+    readiness: Readiness
+    risk_tier: RiskTier
+    impact: int
+    confidence: int
+    effort: int
+    readiness_note: str = ""
+
+
+OPPORTUNITIES: list[Opportunity] = [
+    Opportunity(
+        id="loan-intake-triage",
+        title="Loan document intake triage",
+        owner="Personal Banking",
+        problem=(
+            "Personal lending files arrive as mixed packets — pay stubs, T4s, bank statements, void cheques, "
+            "correspondence. Fulfilment officers spend the first 12–18 minutes of each file sorting and tagging "
+            "before they can start adjudication."
+        ),
+        value_hypothesis=(
+            "Auto-classify document type and route to the correct queue. Recover ~10 minutes per file across "
+            "~220k personal lending files/yr."
+        ),
+        value_number="~$1.4M / yr",
+        feasibility=(
+            "Document corpus already in ECM. Class definitions are inconsistent across regions — needs a "
+            "2-week labelling sprint. Vendor + in-house both viable."
+        ),
+        feasibility_rating="High",
+        readiness="Ready",
+        risk_tier="Low",
+        impact=4, confidence=4, effort=2,
+    ),
+    Opportunity(
+        id="credit-memo-summarization",
+        title="Commercial credit memo summarization",
+        owner="Commercial Credit",
+        problem=(
+            "Commercial credit memos run 25–60 pages: borrower financials, industry context, covenant history, "
+            "risk factors. Adjudicators read end-to-end to extract 10–15 key elements before a recommendation."
+        ),
+        value_hypothesis=(
+            "Draft a structured memo summary with exception flags surfaced. Cut review time by ~30% on "
+            "mid-market files."
+        ),
+        value_number="~30% faster review",
+        feasibility=(
+            "Extraction + RAG is well-understood. Adjudicator trust is the real gate — needs human-in-loop UI, "
+            "audit trail, and a labelled eval set we don't have yet."
+        ),
+        feasibility_rating="Medium",
+        readiness="Needs discovery",
+        readiness_note="Eval set + human-in-loop UX unresolved.",
+        risk_tier="Medium",
+        impact=4, confidence=3, effort=3,
+    ),
+    Opportunity(
+        id="call-summaries",
+        title="Contact centre call summarization",
+        owner="Contact Centre",
+        problem=(
+            "Retail banking agents spend 90–120 sec after each call typing wrap-up notes. AHT and note quality "
+            "both suffer, and coaching pulls from inconsistent transcripts."
+        ),
+        value_hypothesis=(
+            "Auto-draft a structured post-call note the agent edits. Recover ~2 min per call across ~600k calls/yr."
+        ),
+        value_number="~$400K / yr",
+        feasibility=(
+            "Voice transcription already licensed. Integration into agent desktop and CRM is the main lift."
+        ),
+        feasibility_rating="High",
+        readiness="Ready",
+        risk_tier="Low",
+        impact=3, confidence=4, effort=2,
+    ),
+    Opportunity(
+        id="early-warning-credit",
+        title="Early-warning credit risk signal surfacing",
+        owner="Commercial Credit",
+        problem=(
+            "Portfolio managers see distress signals late — by the time a watchlist trigger fires, options have "
+            "narrowed. Soft signals live in unstructured docs, transactions, and news, and rarely get connected."
+        ),
+        value_hypothesis=(
+            "Surface anomaly clusters (deposit velocity, covenant proximity, sector news, filing patterns) at "
+            "the analyst's desktop weeks earlier."
+        ),
+        value_number="~$3.2M / yr (loss avoided)",
+        feasibility=(
+            "Data assembly is heavy and cross-system. Model influences credit decisions — this is a program with "
+            "a governance workstream in parallel, not a POC."
+        ),
+        feasibility_rating="Low-Medium",
+        readiness="Blocked",
+        readiness_note="Blocked on cross-system data access + risk sign-off.",
+        risk_tier="Medium-High",
+        impact=5, confidence=2, effort=5,
+    ),
+    Opportunity(
+        id="mortgage-renewal-outreach",
+        title="Mortgage renewal proactive outreach assistant",
+        owner="Personal Banking",
+        problem=(
+            "Advisors handle renewal outreach in bulk with templated emails. Personalization is minimal, response "
+            "rates are flat, and at-risk renewals get the same message as loyal ones."
+        ),
+        value_hypothesis=(
+            "Draft a personalized renewal note per client — advisor reviews and sends. Lift response rate on the "
+            "top-quartile churn-risk segment."
+        ),
+        value_number="~$650K / yr (retained NIM)",
+        feasibility=(
+            "CRM + rate + product data are readily available. Compliance review on outbound comms templates is "
+            "the main gate."
+        ),
+        feasibility_rating="Medium",
+        readiness="Ready",
+        risk_tier="Low",
+        impact=3, confidence=3, effort=3,
+    ),
 ]
 
-OPPORTUNITIES = [
-    dict(id="triage", name="Loan document intake triage",
-         problem="Manual sorting of personal lending documents across 5 intake channels.",
-         value="$1.2M/yr", value_label="illustrative processing time saved",
-         impact=4, confidence=4, effort=2, risk="Low",
-         readiness="Ready"),
-    dict(id="memo", name="Commercial credit memo summarization",
-         problem="Underwriters manually condense borrower financials for every submission.",
-         value="30%", value_label="faster submission review (est.)",
-         impact=4, confidence=3, effort=3, risk="Medium",
-         readiness="Needs discovery"),
-    dict(id="callsum", name="Contact centre call summarization",
-         problem="Reps manually draft post-call notes after every retail banking call.",
-         value="$400K/yr", value_label="illustrative time saved",
-         impact=3, confidence=4, effort=2, risk="Low",
-         readiness="Ready"),
-    dict(id="earlywarn", name="Early-warning credit risk signal surfacing",
-         problem="Distress patterns in commercial accounts surface too late for proactive action.",
-         value="$800K/yr", value_label="illustrative earlier-detection value",
-         impact=5, confidence=2, effort=4, risk="Medium-High",
-         readiness="Blocked (data access)"),
-    dict(id="renewal", name="Mortgage renewal proactive outreach",
-         problem="Renewal outreach is generic and manually triggered, not personalized.",
-         value="15%", value_label="uplift in early renewal engagement (est.)",
-         impact=3, confidence=3, effort=2, risk="Low",
-         readiness="Ready"),
-]
 
-RISK_PILL = {
-    "Low": ("pill-low", "LOW"),
-    "Medium": ("pill-med", "MEDIUM"),
-    "Medium-High": ("pill-high", "MED-HIGH"),
-}
+def score(impact: int, confidence: int, effort: int) -> float:
+    return round((impact * confidence) / max(effort, 1) * 10) / 10
 
-GOV_URL = "https://ai-ml-governance-app.streamlit.app"
 
-SECTIONS = ["Home", "Stakeholders", "Pipeline", "Scoring", "Deep Dive", "Patterns", "Roadmap"]
+READINESS_COLOR = {"Ready": READY, "Needs discovery": DISCOVERY, "Blocked": BLOCKED}
 
-# ----------------------------------------------------------------------------
-# NAV
-# ----------------------------------------------------------------------------
-if "section" not in st.session_state:
-    st.session_state.section = "Home"
 
-st.markdown(f"""
-<div class="eyebrow">AI BUSINESS ENABLEMENT · CASE STUDY</div>
-<h1 style="margin-bottom:0.1rem;">Opportunity Pipeline</h1>
-<div class="subhead">Personal & Commercial Banking · Northbridge Financial Group (illustrative)</div>
-""", unsafe_allow_html=True)
+def readiness_pill(r: str) -> str:
+    c = READINESS_COLOR.get(r, MUTED)
+    return f'<span class="pill" style="border-color:{c};color:{c};">● {r}</span>'
 
-nav_cols = st.columns(len(SECTIONS))
-for i, s in enumerate(SECTIONS):
-    with nav_cols[i]:
-        if st.session_state.section == s:
-            st.markdown('<div class="nav-active">', unsafe_allow_html=True)
-        if st.button(s, key=f"nav_{s}"):
-            st.session_state.section = s
-        if st.session_state.section == s:
-            st.markdown('</div>', unsafe_allow_html=True)
 
-st.markdown('<hr class="hr">', unsafe_allow_html=True)
+def risk_pill(r: str) -> str:
+    return f'<span class="pill" style="color:{MUTED};">Risk · {r}</span>'
 
-section = st.session_state.section
 
-# ----------------------------------------------------------------------------
-# HOME
-# ----------------------------------------------------------------------------
-if section == "Home":
-    st.markdown("""
-An AI Business Enablement lead partners with three business leaders across
-Personal & Commercial Banking over a six-week discovery sprint — sourcing,
-sizing, and staging AI opportunities into a pipeline ready for delivery intake.
-This artifact walks through that process end to end.
-""")
+# ---------------------------------------------------------------------------
+# Pages
+# ---------------------------------------------------------------------------
 
-    with st.expander("About this artifact"):
-        st.markdown("""
-**Northbridge Financial Group** and its stakeholders are fictional. The
-opportunities, quantified value hypotheses, and scoring are illustrative.
-
-The methodology — stakeholder-sourced problem framing, ICE-scored prioritization,
-a business case for the flagship opportunity, and a Now/Next/Later roadmap — is
-the same approach I'd bring to a real sub-segment.
-
-**Built by** Mahesh Kumar · AI Product & Governance Leader
-[LinkedIn](#) · [GitHub](#) · [Contact](#)
-""")
+def page_engagement() -> None:
+    header(
+        "Engagement Brief · Weeks 1–6",
+        "A quantified AI opportunity pipeline for Personal & Commercial Banking.",
+        "I'm embedded as the AI Business Enablement lead partnering with the VPs of Personal Banking Lending "
+        "Ops, Commercial Credit Risk, and the Retail Contact Centre at Northbridge Financial Group. Over a "
+        "six-week discovery sprint I take the sub-segment from a wishlist of ideas to a scored, "
+        "hypothesis-driven pipeline that a delivery team can pick up on Monday.",
+    )
 
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.markdown('<div class="metric-card"><div class="metric-value">5</div>'
-                     '<div class="metric-caption">Opportunities scoped this sprint</div></div>',
-                     unsafe_allow_html=True)
+        st.markdown(stat_card("Opportunities surfaced", str(len(OPPORTUNITIES)), "from 11 raw ideas"), unsafe_allow_html=True)
     with c2:
-        st.markdown('<div class="metric-card"><div class="metric-value">$5.6M</div>'
-                     '<div class="metric-caption">Illustrative combined value hypothesis</div></div>',
-                     unsafe_allow_html=True)
+        st.markdown(stat_card("Illustrative annual value", "≈ $5.6M / yr", "stack-ranked, not summed"), unsafe_allow_html=True)
     with c3:
-        st.markdown('<div class="metric-card"><div class="metric-value">3 wks</div>'
-                     '<div class="metric-caption">Flagship POC timeline</div></div>',
-                     unsafe_allow_html=True)
+        st.markdown(stat_card("Ready today", "3", "two shipped as 3-week POCs in Now"), unsafe_allow_html=True)
 
-    st.markdown('<div class="section-label">Read in this order</div>', unsafe_allow_html=True)
-    order = [
-        ("Stakeholders", "Three VP personas — priorities, pain points, and what they're skeptical about."),
-        ("Pipeline", "Five opportunities sourced from those conversations, each with a quantified value hypothesis and risk tier."),
-        ("Scoring", "An adjustable ICE model — impact, confidence, effort — that stack-ranks the pipeline live."),
-        ("Deep Dive", "The flagship opportunity taken to a one-page business case and a 3-week POC plan."),
-        ("Patterns", "Where this same opportunity shape shows up in other divisions."),
-        ("Roadmap", "A Now / Next / Later view — what ships, what's queued, what's a bigger bet."),
+    st.write("")
+    st.markdown('<div class="eyebrow">About this artifact</div>', unsafe_allow_html=True)
+    st.markdown("## Fictional company. Real methodology.")
+    st.markdown(
+        "Northbridge Financial Group, its divisions, its VPs, the value estimates, and the specific opportunities "
+        "are invented for this case study. Nothing here is affiliated with any real financial institution."
+    )
+    st.markdown(
+        "What *is* real: the shape of the discovery process, the ICE scoring model, the way I frame a POC as "
+        "\"weeks not quarters\", and the delivery-handoff notes. This is how I actually run the first six weeks "
+        "with a new business partner."
+    )
+    st.caption(
+        "Every dollar figure is labelled `illustrative estimate`. The scoring model on the Scoring page is "
+        "interactive — adjust the sliders and watch the rank reorder."
+    )
+
+    st.markdown('<div class="rule-line"></div>', unsafe_allow_html=True)
+    left, right = st.columns([2, 1])
+    with left:
+        st.markdown('<div class="eyebrow">Byline</div>', unsafe_allow_html=True)
+        st.markdown("### An AI Business Enablement case study by Mahesh Kumar")
+        st.caption("I lead AI opportunity discovery and delivery handoff for financial-services business partners.")
+        st.markdown(
+            '<div class="quote">This is a methodology artifact. The real engagements it\'s modelled on are '
+            "covered in my résumé and available to discuss under NDA.</div>",
+            unsafe_allow_html=True,
+        )
+    with right:
+        st.markdown('<div class="eyebrow">Get in touch</div>', unsafe_allow_html=True)
+        st.markdown("[mahesh.mahto@gmail.com](mailto:mahesh.mahto@gmail.com)")
+        st.markdown("[linkedin.com/in/maheshkumar3](https://www.linkedin.com/in/maheshkumar3/)")
+
+
+def page_stakeholders() -> None:
+    header(
+        "Week 1–2 · Discovery Interviews",
+        "What the three VPs actually want from me.",
+        "Before scoring anything, I need to hear the business in the room's language. These are the three "
+        "partners I'm embedded with, what they measure themselves on, and — just as important — where they push "
+        "back on AI.",
+    )
+
+    people = [
+        dict(
+            vp="VP, Personal Banking Lending Ops",
+            name="Dana Whitcomb",
+            fn="Owns fulfilment and adjudication for personal lending. Reports into COO, Personal Banking.",
+            priority="Reduce loan processing turnaround time by 20% without adding headcount.",
+            pain="\"My fulfilment officers spend the first 15 minutes of every file figuring out what they're even looking at. That's not adjudication — that's mailroom work.\"",
+            skeptical="Anything AI-driven that touches credit decisions. She wants AI in the pre- and post-decision workflow, not making the call.",
+        ),
+        dict(
+            vp="VP, Commercial Credit Risk",
+            name="Marc Levasseur",
+            fn="Adjudication authority for mid-market commercial credit. Reports into Chief Risk Officer.",
+            priority="Faster, more consistent credit memo review; hold or improve loss rates.",
+            pain="\"A 45-page memo lands on an adjudicator's desk. Two hours later they've pulled twelve fields. That's the whole job — reading.\"",
+            skeptical="Model consistency across deal sizes. A summary that's crisp on a $2M file and vague on a $25M file is worse than no summary at all.",
+        ),
+        dict(
+            vp="VP, Contact Centre (Retail)",
+            name="Priya Ranganathan",
+            fn="Retail banking contact centre and digital service. Reports into Chief Customer Officer.",
+            priority="Reduce AHT without hurting CX or first-contact resolution.",
+            pain="\"Our agents spend two minutes wrapping every call. On a denial or a dispute, the last thing I want is a bot-sounding note in the file.\"",
+            skeptical="Losing the human feel in sensitive calls. She'd rather draft nothing on a denial than draft the wrong tone.",
+        ),
     ]
-    for name, desc in order:
-        st.markdown(f"**{name}** — {desc}")
 
-# ----------------------------------------------------------------------------
-# STAKEHOLDERS
-# ----------------------------------------------------------------------------
-elif section == "Stakeholders":
-    st.markdown('<div class="section-label">Who I sat with</div>', unsafe_allow_html=True)
-    st.write("Three business leaders, three different definitions of success. If an idea "
-             "doesn't map to a sentence one of them actually said, it doesn't make the pipeline.")
-
-    for s in STAKEHOLDERS:
-        st.markdown(f"""
-<div class="card">
-<b>{s['name']}</b> — {s['role']}<br>
-<span class="small-muted">Priority: {s['priority']}</span>
-<div class="quote-block">&ldquo;{s['quote']}&rdquo;</div>
-<span class="small-muted">Skeptical about: {s['worry']}</span>
-</div>
-""", unsafe_allow_html=True)
-
-# ----------------------------------------------------------------------------
-# PIPELINE
-# ----------------------------------------------------------------------------
-elif section == "Pipeline":
-    st.markdown('<div class="section-label">Five opportunities, sourced and sized</div>', unsafe_allow_html=True)
-    st.write("Each opportunity below traces back to a specific stakeholder conversation, "
-             "with an illustrative value hypothesis and a governance risk tier.")
-
-    for o in OPPORTUNITIES:
-        pill_class, pill_text = RISK_PILL[o["risk"]]
-        st.markdown(f"""
-<div class="card">
-<div style="display:flex; justify-content:space-between; align-items:center;">
-<b>{o['name']}</b>
-<span class="pill {pill_class}">{pill_text} RISK</span>
-</div>
-<span class="small-muted">{o['problem']}</span><br><br>
-<span class="metric-value" style="font-size:1.3rem;">{o['value']}</span>
-<span class="small-muted"> — {o['value_label']}</span><br>
-<span class="small-muted">Readiness: {o['readiness']}</span>
-</div>
-""", unsafe_allow_html=True)
+    cols = st.columns(3)
+    for col, p in zip(cols, people):
+        with col:
+            st.markdown(
+                f"""
+                <div class="card">
+                  <div class="eyebrow">{p['vp']}</div>
+                  <h3 style="margin:0.15rem 0 0.1rem;">{p['name']}</h3>
+                  <div style="color:{MUTED};font-size:0.85rem;margin-bottom:1rem;">{p['fn']}</div>
+                  <div class="eyebrow">Priority this year</div>
+                  <div style="margin-bottom:0.75rem;">{p['priority']}</div>
+                  <div class="eyebrow">Stated pain</div>
+                  <div class="quote">{p['pain']}</div>
+                  <div class="eyebrow" style="margin-top:0.75rem;">Skeptical about</div>
+                  <div>{p['skeptical']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     st.markdown(
-        '<p class="small-muted">Note on early-warning credit risk signal surfacing: this one flags '
-        'Medium-High risk because the model influences investigation decisions, not just document '
-        'routing — that\'s the system doing its job. Flagging it here means it\'s a program conversation, '
-        'not a quick POC.</p>', unsafe_allow_html=True)
+        f"""
+        <div class="card" style="background:#F1EEE7;max-width:48rem;">
+          <div class="eyebrow">Working note</div>
+          <p>The three pain quotes above did most of the work of generating the pipeline. Every opportunity on
+          the next page traces back to one of them. If I can't map an idea to a sentence a VP actually said, it
+          doesn't make the list.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-# ----------------------------------------------------------------------------
-# SCORING
-# ----------------------------------------------------------------------------
-elif section == "Scoring":
-    st.markdown('<div class="section-label">ICE scoring — adjust the weights, watch it re-rank</div>', unsafe_allow_html=True)
-    st.markdown("**Score = (Impact × Confidence) / Effort** — each factor scored 1–5. "
-                "Move the sliders to see how the stack rank shifts under different assumptions.")
 
-    wc1, wc2, wc3 = st.columns(3)
-    with wc1:
-        w_impact = st.slider("Weight: Impact", 0.5, 2.0, 1.0, 0.1)
-    with wc2:
-        w_conf = st.slider("Weight: Confidence", 0.5, 2.0, 1.0, 0.1)
-    with wc3:
-        w_effort = st.slider("Weight: Effort (penalty)", 0.5, 2.0, 1.0, 0.1)
+def page_pipeline() -> None:
+    header(
+        "Week 3–4 · Opportunity Framing",
+        "Five opportunities, each traced to a stakeholder pain.",
+        "Each concept below started as a sentence one of the three VPs said out loud. The value hypothesis is "
+        "illustrative — the point is not the dollar figure, it's the shape of the argument and whether the "
+        "number is defensible.",
+    )
 
-    scored = []
-    for o in OPPORTUNITIES:
-        score = (o["impact"] * w_impact * o["confidence"] * w_conf) / (o["effort"] * w_effort)
-        scored.append((score, o))
-    scored.sort(key=lambda x: x[0], reverse=True)
+    st.caption("Sorted by default ICE score. Adjust weights on the Scoring page.")
 
-    for rank, (score, o) in enumerate(scored, start=1):
-        st.markdown(f"""
-<div class="card">
-<div style="display:flex; justify-content:space-between; align-items:center;">
-<b>#{rank} — {o['name']}</b>
-<span class="metric-value" style="font-size:1.2rem;">{score:.1f}</span>
-</div>
-<span class="small-muted">Impact {o['impact']} · Confidence {o['confidence']} · Effort {o['effort']}</span>
-</div>
-""", unsafe_allow_html=True)
+    ranked = sorted(
+        OPPORTUNITIES,
+        key=lambda o: score(o.impact, o.confidence, o.effort),
+        reverse=True,
+    )
 
-# ----------------------------------------------------------------------------
-# DEEP DIVE
-# ----------------------------------------------------------------------------
-elif section == "Deep Dive":
-    st.markdown('<div class="eyebrow">FLAGSHIP OPPORTUNITY</div>', unsafe_allow_html=True)
-    st.markdown("## Loan Document Intake Triage")
+    for i, o in enumerate(ranked, start=1):
+        s = score(o.impact, o.confidence, o.effort)
+        st.markdown(
+            f"""
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;gap:1rem;align-items:baseline;flex-wrap:wrap;">
+                <div>
+                  <span class="num" style="color:{MUTED};margin-right:0.5rem;">{i:02d}</span>
+                  <span style="font-family:Georgia,serif;font-size:1.25rem;color:{NAVY};">{o.title}</span>
+                  &nbsp; {risk_pill(o.risk_tier)} &nbsp; {readiness_pill(o.readiness)}
+                </div>
+                <div style="text-align:right;">
+                  <div class="num" style="font-size:1.5rem;">{o.value_number}</div>
+                  <div style="font-family:ui-monospace,monospace;font-size:0.65rem;text-transform:uppercase;
+                              letter-spacing:0.14em;color:{MUTED};">illustrative estimate · ICE {s}</div>
+                </div>
+              </div>
+              <div style="color:{MUTED};margin-top:0.5rem;max-width:50rem;">{o.problem}</div>
+              <div style="margin-top:0.75rem;"><span class="eyebrow">Value</span> {o.value_hypothesis}</div>
+              <div style="margin-top:0.35rem;"><span class="eyebrow">Feasibility</span> {o.feasibility}</div>
+              <div style="margin-top:0.35rem;"><span class="eyebrow">Owner</span> {o.owner}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    st.caption(
+        "Note — Fraud-signal / early-warning surfacing scores lower on ICE than its raw value would suggest, "
+        "because effort is high and confidence is low. That's the model doing its job: flagging that this is a "
+        "program conversation, not a POC."
+    )
+
+
+def page_scoring() -> None:
+    header(
+        "Week 4 · Prioritization",
+        "The scoring model, out in the open.",
+        "ICE is a deliberate choice: it forces a partner conversation about the three variables I care about "
+        "most. The formula is visible, the inputs are editable, and the rank updates live — so debates happen "
+        "against a shared model instead of a shared opinion.",
+    )
+
+    left, right = st.columns([3, 2])
+    with left:
+        st.markdown(
+            f"""
+            <div class="card card-gold">
+              <div class="eyebrow">Formula</div>
+              <div style="font-family:Georgia,serif;font-size:1.5rem;color:{NAVY};">
+                Score = <span style="color:{INK};">( Impact × Confidence ) ÷ Effort</span>
+              </div>
+              <p style="margin-top:0.75rem;">
+                Each input is <span class="num">1–5</span>. Impact = business value if it works. Confidence =
+                how sure we are the hypothesis holds. Effort = relative build + delivery effort. Effort in the
+                denominator is the whole point — it forces cheap-and-likely to beat expensive-and-heroic.
+              </p>
+              <div style="font-family:ui-monospace,monospace;font-size:0.7rem;text-transform:uppercase;
+                          letter-spacing:0.14em;color:{MUTED};margin-top:0.5rem;">
+                Range: 0.2 (worst) → 25.0 (best)
+              </div>
+              <div class="rule-line">
+                <span class="eyebrow">Why ICE</span>
+                <span style="font-style:italic;">I use ICE over RICE or WSJF at this stage because Reach and
+                Cost of Delay are noisy signals inside a 6-week discovery sprint — they invite false precision.
+                Once we're past pilot and into program-scale prioritization, I'd swap the model.</span>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with right:
+        st.markdown(
+            f"""
+            <div class="card" style="background:#F1EEE7;">
+              <div class="eyebrow">How to use this page</div>
+              <p>Drag any slider. The ranked list below reorders live. This is exactly the working session I
+              run with a VP in week 4.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Reset to baseline"):
+            for o in OPPORTUNITIES:
+                for k in ("impact", "confidence", "effort"):
+                    st.session_state.pop(f"{o.id}-{k}", None)
+            st.rerun()
+
+    st.write("")
+    adjust_col, rank_col = st.columns([3, 2])
+
+    with adjust_col:
+        st.markdown('<div class="eyebrow">Adjust</div>', unsafe_allow_html=True)
+        for o in OPPORTUNITIES:
+            impact = st.session_state.get(f"{o.id}-impact", o.impact)
+            confidence = st.session_state.get(f"{o.id}-confidence", o.confidence)
+            effort = st.session_state.get(f"{o.id}-effort", o.effort)
+            s = score(impact, confidence, effort)
+            with st.container(border=True):
+                h1, h2 = st.columns([3, 1])
+                with h1:
+                    st.markdown(
+                        f"<div style='font-family:Georgia,serif;font-size:1.1rem;color:{NAVY};'>{o.title}</div>"
+                        f"<div style='color:{MUTED};font-size:0.8rem;'>{o.owner}</div>",
+                        unsafe_allow_html=True,
+                    )
+                with h2:
+                    st.markdown(
+                        f"<div style='text-align:right;'><div class='num' style='font-size:1.7rem;'>{s}</div>"
+                        f"<div class='eyebrow'>ICE score</div></div>",
+                        unsafe_allow_html=True,
+                    )
+                s1, s2, s3 = st.columns(3)
+                with s1:
+                    st.slider("Impact", 1, 5, impact, key=f"{o.id}-impact")
+                with s2:
+                    st.slider("Confidence", 1, 5, confidence, key=f"{o.id}-confidence")
+                with s3:
+                    st.slider("Effort (lower = better)", 1, 5, effort, key=f"{o.id}-effort")
+
+    with rank_col:
+        ranked = sorted(
+            OPPORTUNITIES,
+            key=lambda o: score(
+                st.session_state.get(f"{o.id}-impact", o.impact),
+                st.session_state.get(f"{o.id}-confidence", o.confidence),
+                st.session_state.get(f"{o.id}-effort", o.effort),
+            ),
+            reverse=True,
+        )
+        rows = ""
+        for i, o in enumerate(ranked, start=1):
+            s = score(
+                st.session_state.get(f"{o.id}-impact", o.impact),
+                st.session_state.get(f"{o.id}-confidence", o.confidence),
+                st.session_state.get(f"{o.id}-effort", o.effort),
+            )
+            rows += (
+                f"<li style='display:flex;gap:0.75rem;margin:0.5rem 0;'>"
+                f"<span class='num' style='width:1.5rem;'>{i:02d}</span>"
+                f"<span style='flex:1;'>{o.title}</span>"
+                f"<span class='num'>{s}</span></li>"
+            )
+        st.markdown(
+            f"""
+            <div class="card card-gold" style="position:sticky;top:1rem;">
+              <div class="eyebrow">Live stack rank</div>
+              <ol style="list-style:none;padding:0;margin:0.5rem 0 0;">{rows}</ol>
+              <div class="rule-line" style="font-size:0.75rem;color:{MUTED};">
+                Rank changes are stored in session only. Reset anytime.
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
+def page_deep_dive() -> None:
+    header(
+        "Week 5 · Business Case",
+        "Loan document intake triage — taken to a business case.",
+        "I'm choosing this one first because it's the cleanest example of the pipeline's logic: a real pain in "
+        "Personal Banking Lending Ops, a defensible number, and a scope I can prove or kill inside three weeks.",
+    )
 
     c1, c2, c3 = st.columns(3)
     with c1:
-        st.markdown('<div class="metric-card"><div class="metric-value">$1.2M/yr</div>'
-                     '<div class="metric-caption">Illustrative time saved</div></div>', unsafe_allow_html=True)
+        st.markdown(stat_card("Illustrative annual value", "~$1.4M", "Recovered fulfilment time, PY1"), unsafe_allow_html=True)
     with c2:
-        st.markdown('<div class="metric-card"><div class="metric-value">3 weeks</div>'
-                     '<div class="metric-caption">POC to first result</div></div>', unsafe_allow_html=True)
+        st.markdown(stat_card("POC scope", "3 weeks", "Not 3 months"), unsafe_allow_html=True)
     with c3:
-        st.markdown('<div class="metric-card"><div class="metric-value">Low</div>'
-                     '<div class="metric-caption">Governance risk tier</div></div>', unsafe_allow_html=True)
+        st.markdown(stat_card("Decision gate", "72% F1", "On top-6 document classes"), unsafe_allow_html=True)
 
-    st.markdown('<div class="section-label">The problem</div>', unsafe_allow_html=True)
-    st.write("Loan documents arrive through five channels — branch, broker, online, mail, fax — "
-             "and are manually sorted before processing begins. This is a triage problem, not a "
-             "decisioning problem, which is exactly why it clears a governance bar quickly.")
+    st.markdown('<div class="eyebrow">Problem & hypothesis</div>', unsafe_allow_html=True)
+    st.markdown(
+        "Every personal lending file arrives as a mixed packet: pay stubs, T4s, bank statements, void cheques, "
+        "credit bureau responses, correspondence. Today a fulfilment officer spends 12–18 minutes sorting and "
+        "tagging before adjudicating. Across ~220k files/yr on personal lending, that's a meaningful floor on "
+        "turnaround — and it's the least valuable thing an officer does."
+    )
+    st.markdown(
+        "The redesign: a classifier over the top six document types auto-tags and routes the packet, and the "
+        "fulfilment workflow itself gets rebuilt around a residual queue so officers only touch what the model "
+        "isn't confident on. Even a conservative 60% deflection recovers ~9 min per file. At a loaded fulfilment "
+        "cost of ~$58/hr, that's the ~$1.4M/yr headline — illustrative, but the shape holds under sensitivity."
+    )
 
-    st.markdown('<div class="quote-block">&ldquo;I don\'t need a model that decides anything. I need the '
-                'right document in front of the right person faster.&rdquo; — Dana, VP Personal Banking '
-                'Lending Ops</div>', unsafe_allow_html=True)
+    left, right = st.columns(2)
+    with left:
+        st.markdown('<div class="eyebrow">Proposed approach</div>', unsafe_allow_html=True)
+        st.markdown(
+            "1. Assemble a labelled corpus of ~4k documents from the last 12 months of funded files.\n"
+            "2. Fine-tune a small vision-language classifier; benchmark against a zero-shot baseline.\n"
+            "3. Wire into the intake queue behind a feature flag, officer override always available.\n"
+            "4. Human-in-the-loop review of low-confidence predictions feeds the next training round."
+        )
+    with right:
+        st.markdown('<div class="eyebrow">Success metric</div>', unsafe_allow_html=True)
+        st.markdown(
+            "Primary: **F1 ≥ 0.72** across the top six classes on a held-out set. Secondary: measurable "
+            "reduction in *time-from-submission-to-first-touch* for files routed by the classifier vs. a "
+            "matched control. If we hit F1 but not turnaround, the problem was workflow — not the model — and "
+            "we know what to fix next."
+        )
 
-    st.markdown('<div class="section-label">POC plan — 3 weeks, not a quarter</div>', unsafe_allow_html=True)
-    st.markdown("""
-**Week 1** — pull a historical document sample, confirm classification categories with ops.
-**Week 2** — build and test the classifier against the historical sample.
-**Week 3** — pilot on one live, low-volume channel; measure time saved and error rate.
+    st.markdown("### POC framing plan — weeks, not quarters.")
+    w1, w2, w3 = st.columns(3)
+    weeks = [
+        ("Week 1", "Data & baseline", "Pull the corpus. Agree the six target classes with Lending Ops. Stand up a zero-shot baseline so we know what \"free\" already gets us before we spend a dollar training anything."),
+        ("Week 2", "Model & evaluation", "Fine-tune. Build a held-out eval set with officer-adjudicated labels. Ship a confidence-calibrated classifier behind an internal API."),
+        ("Week 3", "Shadow & decide", "Run the classifier in shadow mode on live intake. Compare against officer tagging. Write the go/no-go memo: production pilot, iterate, or shelve."),
+    ]
+    for col, (n, t, body) in zip((w1, w2, w3), weeks):
+        with col:
+            st.markdown(
+                f"""
+                <div style="border-left:3px solid {NAVY};padding-left:1rem;">
+                  <div class="eyebrow">{n}</div>
+                  <div style="font-family:Georgia,serif;font-size:1.1rem;color:{NAVY};margin-bottom:0.4rem;">{t}</div>
+                  <div style="font-size:0.9rem;">{body}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
-**What we'll know after 3 weeks:** whether classification accuracy is high enough to reduce
-manual sorting time without increasing misrouted documents — the one question that determines
-whether this scales.
-""")
+    st.markdown('<div class="rule-line"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="eyebrow">What we\'ll know after three weeks</div>', unsafe_allow_html=True)
+    st.markdown(
+        "Whether a classifier of this shape hits **F1 ≥ 0.72** on our documents, what it costs to run per file "
+        "at lending volume, and a defensible pilot design for the next 90 days. If any of the three is a \"no\", "
+        "we don't scale it — and the sprint has still paid for itself in avoided commitment."
+    )
+    st.caption("POC validates the hypothesis; a risk review gates production rollout before scale-up.")
 
-    st.markdown('<div class="section-label">Governance</div>', unsafe_allow_html=True)
-    st.write("Risk tier: Low. The model classifies and routes — it does not make or influence a "
-             "credit decision. A human reviews every low-confidence case. POC validates the "
-             "hypothesis; a risk review gates production rollout before scale-up.")
+    st.markdown('<div class="eyebrow">Delivery handoff notes</div>', unsafe_allow_html=True)
+    st.markdown(
+        "- **From AI Solutions:** classifier training + eval harness + confidence calibration. Small model, on-prem inference target.\n"
+        "- **From Data Engineering:** tap on the ECM intake queue, labelled corpus assembly, PII redaction on the training set.\n"
+        "- **From Lending Ops:** named fulfilment officer reviewer pool (4 people, 2 hrs/wk) for shadow-mode adjudication.\n"
+        "- **From Risk / Compliance:** sign-off on data use for training; model-card requirements agreed up front.\n"
+        "- **From me:** weekly steering with Dana (VP Lending Ops), go/no-go memo authored end of week 3. Kill triggers: labels miss end of week 1, or the six classes get relitigated mid-sprint."
+    )
 
-    st.markdown('<div class="section-label">Delivery handoff</div>', unsafe_allow_html=True)
-    st.write("What an AI Solutions team needs to pick this up: the historical document sample, "
-             "the confirmed classification taxonomy, and the kill criteria — if week 2 accuracy "
-             "comes in below the manual-sort baseline, the POC stops there rather than proceeding "
-             "to a live pilot.")
 
-# ----------------------------------------------------------------------------
-# PATTERNS
-# ----------------------------------------------------------------------------
-elif section == "Patterns":
-    st.markdown('<div class="section-label">Where else this shape shows up</div>', unsafe_allow_html=True)
-    st.write("Part of this role is cross-vertical pattern recognition — noticing when a solution "
-             "shape from one division is reusable in another, rather than re-discovering it from scratch.")
+def page_patterns() -> None:
+    header(
+        "Week 5 · Horizontal Reuse",
+        "Two primitives. Three divisions.",
+        "A Director's job isn't to hand delivery a stack of one-offs — it's to notice when the same primitive "
+        "shows up in three different corners of the enterprise. Here are the two patterns from this sub-segment "
+        "that clearly reappear elsewhere in Northbridge Financial Group.",
+    )
 
-    st.markdown("""
-<div class="card">
-<b>Insurance — Claims intake</b><br>
-<span class="small-muted">The same document-triage pattern applies to claims documents —
-comparable volume, comparable structure, comparable time savings.</span>
-</div>
-<div class="card">
-<b>Wealth Management — Client onboarding</b><br>
-<span class="small-muted">The same summarization pattern applies to onboarding document review —
-condensing lengthy client files for advisor sign-off.</span>
-</div>
-""", unsafe_allow_html=True)
+    callouts = [
+        dict(
+            index="01",
+            primitive="Document triage",
+            anchor="Loan document intake triage (Personal Banking)",
+            headline="The same document-triage pattern applies to Insurance claims intake.",
+            body="Comparable volume, comparable structure, comparable time savings. The classifier taxonomy changes; the classifier, confidence gate, and human-in-loop workflow do not. A single reusable triage service could serve both divisions on the same operational rhythm.",
+            division="Insurance",
+        ),
+        dict(
+            index="02",
+            primitive="Structured summarization",
+            anchor="Commercial credit memo summarization (Commercial Credit)",
+            headline="The same summarization pattern applies to Wealth Management client onboarding document review.",
+            body="Long, mixed-format packets. A trained reviewer extracting a fixed set of fields. Same extraction + RAG shape, same human-in-loop UI, different content model and different sign-off authority.",
+            division="Wealth Management",
+        ),
+    ]
+    cols = st.columns(2)
+    for col, c in zip(cols, callouts):
+        with col:
+            st.markdown(
+                f"""
+                <div class="card card-gold">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.75rem;">
+                    <span class="num" style="font-size:1.5rem;">{c['index']}</span>
+                    <span style="font-family:ui-monospace,monospace;font-size:0.7rem;text-transform:uppercase;
+                                 letter-spacing:0.14em;color:{MUTED};">→ {c['division']}</span>
+                  </div>
+                  <div class="eyebrow">Primitive · {c['primitive']}</div>
+                  <div style="font-size:0.8rem;color:{MUTED};margin-bottom:0.75rem;">Anchor use case: {c['anchor']}</div>
+                  <h3 style="margin:0.25rem 0 0.5rem;">{c['headline']}</h3>
+                  <p style="font-size:0.9rem;">{c['body']}</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
-    st.markdown('<div class="section-label">What I resist</div>', unsafe_allow_html=True)
-    st.write("The temptation here is to propose a single enterprise-wide \"document AI platform\" "
-             "on day one. Nobody asked for that. If I show up in week one pitching a platform, "
-             "none of the divisions care — they care about their own queue. The platform, if there "
-             "is one, gets earned after three separate teams have each seen their own version work.")
+    left, right = st.columns(2)
+    with left:
+        st.markdown(
+            f"""
+            <div class="card" style="background:#F1EEE7;">
+              <div class="eyebrow">What this unlocks</div>
+              <p>Two shared services — a document-triage service and a structured-summarization service — owned
+              by AI Solutions, consumed across Personal &amp; Commercial Banking, Insurance, and Wealth Management.
+              That's an argument for platform investment I can take to the CTO in month two, grounded in three
+              concrete demand signals rather than a diagram.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with right:
+        st.markdown(
+            f"""
+            <div class="card">
+              <div class="eyebrow">What I resist</div>
+              <p>Leading with the platform. If I show up in week one proposing a "document AI platform", none
+              of the divisions care. If I show up in month three with working POCs in Banking and named
+              follow-ons in Insurance and Wealth, the platform sells itself.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-# ----------------------------------------------------------------------------
-# ROADMAP
-# ----------------------------------------------------------------------------
-elif section == "Roadmap":
-    st.markdown('<div class="section-label">Now / Next / Later</div>', unsafe_allow_html=True)
-    st.write("The Now column earns the right to the Next column. Nothing moves left because a "
-             "VP wants it to — it moves left because the prior column produced evidence.")
 
-    now, nxt, later = st.columns(3)
-    with now:
-        st.markdown("**NOW — 3-week POC**")
-        st.markdown('<div class="card">Loan document intake triage</div>', unsafe_allow_html=True)
-    with nxt:
-        st.markdown("**NEXT — quarter-scoped**")
-        st.markdown('<div class="card">Commercial credit memo summarization</div>', unsafe_allow_html=True)
-        st.markdown('<div class="card">Contact centre call summarization</div>', unsafe_allow_html=True)
-        st.markdown('<div class="card">Mortgage renewal outreach assistant</div>', unsafe_allow_html=True)
-    with later:
-        st.markdown("**LATER — bigger bet**")
-        st.markdown('<div class="card">Early-warning credit risk signal surfacing '
-                     '<span class="small-muted">(needs data access + program-level review)</span></div>',
-                     unsafe_allow_html=True)
+def page_roadmap() -> None:
+    header(
+        "Week 6 · Program Framing",
+        "Now, next, later — in one glance.",
+        "This is the single slide I hand the exec sponsor at the end of the sprint. Everything above collapses "
+        "into three columns: what ships now, what's scoped for next quarter, and what's a real bet — sequenced "
+        "honestly, not aspirationally.",
+    )
 
-# ----------------------------------------------------------------------------
-# FOOTER
-# ----------------------------------------------------------------------------
-st.markdown('<hr class="hr">', unsafe_allow_html=True)
-st.markdown(f"""
-<p class="small-muted">
-This is a fictional case study prepared for portfolio purposes. Company, stakeholders, and
-figures are illustrative. Risk tiering here follows the same framework used in my
-<a href="{GOV_URL}" target="_blank">AI &amp; ML Governance Command Centre</a>.
-</p>
-""", unsafe_allow_html=True)
+    NOW = [
+        dict(title="Loan document intake triage", owner="Personal Banking", scope="3-week POC · F1 ≥ 0.72 decision gate", note="Anchor. See deep dive."),
+        dict(title="Contact centre call summaries", owner="Contact Centre", scope="3-week POC · shadow mode on 2 queues", note=""),
+    ]
+    NEXT = [
+        dict(title="Commercial credit memo summarization", owner="Commercial Credit", scope="Q-next · 8-week pilot with 6 adjudicators", note="Depends on human-in-loop UI patterns from the intake POC."),
+        dict(title="Mortgage renewal outreach assistant", owner="Personal Banking", scope="Q-next · compliance review on templates first", note="Blocked on outbound-comms review — that's the real Q-next work."),
+    ]
+    LATER = [
+        dict(title="Early-warning credit risk signals", owner="Commercial Credit / Risk", scope="Program, not POC · governance workstream in parallel", note="Right ambition, wrong tempo for weeks 1–6."),
+        dict(title="Shared triage + summarization services", owner="AI Solutions", scope="Emerges from Now + Next reuse, not built up-front", note=""),
+    ]
+
+    def column(tag: str, caption: str, items: list[dict], color: str):
+        rows = ""
+        for it in items:
+            note_html = f'<div style="font-size:0.75rem;color:{MUTED};font-style:italic;margin-top:0.4rem;">{it["note"]}</div>' if it["note"] else ""
+            rows += (
+                f'<li style="border-top:1px solid {RULE};padding-top:0.75rem;margin-top:0.75rem;list-style:none;">'
+                f'<div style="font-family:Georgia,serif;font-size:1.05rem;color:{NAVY};">{it["title"]}</div>'
+                f'<div style="font-family:ui-monospace,monospace;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.12em;color:{MUTED};margin-top:0.25rem;">{it["owner"]}</div>'
+                f'<div style="font-size:0.9rem;margin-top:0.4rem;">{it["scope"]}</div>'
+                f"{note_html}</li>"
+            )
+        return f"""
+        <div class="card">
+          <div style="display:flex;align-items:center;gap:0.5rem;">
+            <span style="height:0.5rem;width:0.5rem;border-radius:50%;background:{color};"></span>
+            <span class="eyebrow">{caption}</span>
+          </div>
+          <h2 style="margin:0.1rem 0 0.75rem;">{tag}</h2>
+          <ul style="padding:0;margin:0;">{rows}</ul>
+        </div>
+        """
+
+    c1, c2, c3 = st.columns(3)
+    with c1: st.markdown(column("Now", "Ships in 6 weeks", NOW, READY), unsafe_allow_html=True)
+    with c2: st.markdown(column("Next", "Next quarter", NEXT, DISCOVERY), unsafe_allow_html=True)
+    with c3: st.markdown(column("Later", "Bigger bets", LATER, BLOCKED), unsafe_allow_html=True)
+
+    st.write("")
+    p1, p2, p3 = st.columns(3)
+    principles = [
+        ("Sequenced honestly", "The Now column earns the right to the Next column. Nothing moves left because a VP wants it to — it moves left when the prior column has produced evidence."),
+        ("Small ships, then scale", "Two 3-week POCs before any 8-week pilot. If I can't fit an idea into three weeks of learning, I haven't framed it tightly enough yet."),
+        ("Platform is emergent", "Shared triage + summarization services aren't in Now. They show up in Later because they're the compounding return on the first two POCs — not a prerequisite to them."),
+    ]
+    for col, (t, body) in zip((p1, p2, p3), principles):
+        with col:
+            st.markdown(f'<div class="eyebrow">{t}</div>', unsafe_allow_html=True)
+            st.markdown(f"<p style='font-size:0.9rem;'>{body}</p>", unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# Nav
+# ---------------------------------------------------------------------------
+
+PAGES = {
+    "Engagement": page_engagement,
+    "Stakeholders": page_stakeholders,
+    "Pipeline": page_pipeline,
+    "Scoring": page_scoring,
+    "Deep Dive": page_deep_dive,
+    "Patterns": page_patterns,
+    "Roadmap": page_roadmap,
+}
+
+with st.sidebar:
+    st.markdown(f"<h3 style='color:{NAVY};margin-bottom:0;'>Northbridge Financial</h3>", unsafe_allow_html=True)
+    st.caption("AI Business Enablement — 6-week discovery sprint")
+    st.markdown("---")
+    choice = st.radio("Navigate", list(PAGES.keys()), label_visibility="collapsed")
+    st.markdown("---")
+    st.caption("A methodology artifact by Mahesh Kumar")
+    st.markdown("[mahesh.mahto@gmail.com](mailto:mahesh.mahto@gmail.com)")
+    st.markdown("[LinkedIn](https://www.linkedin.com/in/maheshkumar3/)")
+
+PAGES[choice]()

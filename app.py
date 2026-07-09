@@ -35,9 +35,9 @@ INK = "#1F2937"
 MUTED = "#5B6472"
 RULE = "#D6D3CE"
 PAPER = "#FAF8F3"
-READY = "#3E8E5A"
-DISCOVERY = "#C79A2E"
-BLOCKED = "#C0533F"
+READY = "#2E6B44"        # darkened from #3E8E5A — 4.02:1 failed WCAG AA (4.5:1) on white; now 6.36:1
+DISCOVERY = "#8C6416"    # darkened from #C79A2E — 2.60:1 failed badly; now 5.32:1
+BLOCKED = "#A8402D"      # darkened from #C0533F — 4.62:1 passed but thin margin; now 6.11:1
 
 st.markdown(
     f"""
@@ -84,6 +84,47 @@ def header(eyebrow: str, title: str, lede: str) -> None:
     st.markdown(f"# {title}")
     st.markdown(f'<p class="lede">{lede}</p>', unsafe_allow_html=True)
     st.markdown("---")
+
+
+# Maps each page to its place in the 6-week narrative, so a reader always
+# knows where they are in the story arc, not just which page is open.
+WEEK_MAP = {
+    "Engagement": 0,
+    "Stakeholders": 1,
+    "Pipeline": 3,
+    "Scoring": 4,
+    "Deep Dive": 5,
+    "Patterns": 5,
+    "Roadmap": 6,
+}
+
+
+def progress_stepper(current_page: str) -> None:
+    step = WEEK_MAP.get(current_page, 0)
+    labels = ["Start", "Wk 1-2", "Wk 3", "Wk 4", "Wk 4", "Wk 5", "Wk 6"]
+    dots = ""
+    for i in range(7):
+        filled = i <= step
+        color = NAVY if filled else RULE
+        size = "10px" if i == step else "7px"
+        ring = "box-shadow:0 0 0 3px rgba(0,32,91,0.15);" if i == step else ""
+        dots += (
+            '<div style="display:flex;flex-direction:column;align-items:center;flex:1;">'
+            f'<div style="height:{size};width:{size};border-radius:50%;background:{color};{ring}"></div>'
+            '</div>'
+        )
+    st.sidebar.markdown(
+        f"""
+        <div style="margin: 0.5rem 0 0.75rem;">
+          <div style="display:flex;align-items:center;gap:2px;">{dots}</div>
+          <div style="font-family:ui-monospace,monospace;font-size:0.65rem;color:{MUTED};
+                      text-align:center;margin-top:0.35rem;letter-spacing:0.05em;">
+            {labels[step]} of 6
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def stat_card(label: str, value: str, sub: str) -> str:
@@ -402,8 +443,8 @@ def page_pipeline() -> None:
             <div class="card">
               <div style="display:flex;justify-content:space-between;gap:1rem;align-items:baseline;flex-wrap:wrap;">
                 <div>
-                  <span class="num" style="color:{MUTED};margin-right:0.5rem;">{i:02d}</span>
-                  <span style="font-family:Georgia,serif;font-size:1.25rem;color:{NAVY};">{o.title}</span>
+                  <span class="num" style="color:{MUTED};margin-right:0.5rem;" aria-hidden="true">{i:02d}</span>
+                  <h4 style="display:inline;font-family:Georgia,serif;font-size:1.25rem;color:{NAVY};font-weight:500;margin:0;">{o.title}</h4>
                   &nbsp; {risk_pill(o.risk_tier)} &nbsp; {readiness_pill(o.readiness)}
                 </div>
                 <div style="text-align:right;">
@@ -492,18 +533,31 @@ def page_scoring() -> None:
             confidence = st.session_state.get(f"{o.id}-confidence", o.confidence)
             effort = st.session_state.get(f"{o.id}-effort", o.effort)
             s = score(impact, confidence, effort)
+            baseline_s = score(o.impact, o.confidence, o.effort)
+            is_adjusted = (impact, confidence, effort) != (o.impact, o.confidence, o.effort)
             with st.container(border=True):
                 h1, h2 = st.columns([3, 1])
                 with h1:
+                    adjusted_tag = (
+                        f'<span class="pill" style="color:{GOLD};border-color:{GOLD};margin-left:0.5rem;">edited</span>'
+                        if is_adjusted else ""
+                    )
                     st.markdown(
-                        f"<div style='font-family:Georgia,serif;font-size:1.1rem;color:{NAVY};'>{o.title}</div>"
+                        f"<h4 style='display:inline;font-family:Georgia,serif;font-size:1.1rem;color:{NAVY};font-weight:500;margin:0;'>{o.title}</h4>"
+                        f"{adjusted_tag}<br>"
                         f"<div style='color:{MUTED};font-size:0.8rem;'>{o.owner}</div>",
                         unsafe_allow_html=True,
                     )
                 with h2:
+                    delta = s - baseline_s
+                    delta_txt = ""
+                    if is_adjusted:
+                        arrow = "\u25b2" if delta > 0 else ("\u25bc" if delta < 0 else "\u2014")
+                        delta_color = READY if delta > 0 else (BLOCKED if delta < 0 else MUTED)
+                        delta_txt = f"<div style='font-size:0.75rem;color:{delta_color};'>{arrow} {delta:+.1f} vs baseline</div>"
                     st.markdown(
                         f"<div style='text-align:right;'><div class='num' style='font-size:1.7rem;'>{s}</div>"
-                        f"<div class='eyebrow'>ICE score</div></div>",
+                        f"<div class='eyebrow'>ICE score</div>{delta_txt}</div>",
                         unsafe_allow_html=True,
                     )
                 s1, s2, s3 = st.columns(3)
@@ -741,7 +795,7 @@ def page_roadmap() -> None:
             note_html = f'<div style="font-size:0.75rem;color:{MUTED};font-style:italic;margin-top:0.4rem;">{it["note"]}</div>' if it["note"] else ""
             rows += (
                 f'<li style="border-top:1px solid {RULE};padding-top:0.75rem;margin-top:0.75rem;list-style:none;">'
-                f'<div style="font-family:Georgia,serif;font-size:1.05rem;color:{NAVY};">{it["title"]}</div>'
+                f'<h4 style="font-family:Georgia,serif;font-size:1.05rem;color:{NAVY};font-weight:500;margin:0;">{it["title"]}</h4>'
                 f'<div style="font-family:ui-monospace,monospace;font-size:0.7rem;text-transform:uppercase;letter-spacing:0.12em;color:{MUTED};margin-top:0.25rem;">{it["owner"]}</div>'
                 f'<div style="font-size:0.9rem;margin-top:0.4rem;">{it["scope"]}</div>'
                 f"{note_html}</li>"
@@ -792,8 +846,12 @@ PAGES = {
 with st.sidebar:
     st.markdown(f"<h3 style='color:{NAVY};margin-bottom:0;'>Northbridge Financial</h3>", unsafe_allow_html=True)
     st.caption("AI Business Enablement — 6-week discovery sprint")
-    st.markdown("---")
-    choice = st.radio("Navigate", list(PAGES.keys()), label_visibility="collapsed")
+    choice = st.radio(
+        "Navigate", list(PAGES.keys()),
+        label_visibility="collapsed",
+        help="Move through the sprint in order, or jump to any section.",
+    )
+    progress_stepper(choice)
     st.markdown("---")
     st.caption("A methodology artifact by Mahesh Kumar")
     st.markdown("[mahesh.mahto@gmail.com](mailto:mahesh.mahto@gmail.com)")
